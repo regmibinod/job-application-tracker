@@ -9,11 +9,9 @@ import {
   Bell,
   Plus,
   ChevronDown,
-  Clock,
   CircleCheck,
   XCircle,
   Users,
-  ArrowUpRight,
   Menu,
   X,
   MapPin,
@@ -25,6 +23,7 @@ import AddApplicationModal, {
 } from './components/AddApplicationModal'
 
 import ApplicationsPage from './components/ApplicationsPage'
+import ApplicationDetails from './components/ApplicationDetails'
 
 const STORAGE_KEY = 'jobtrack-applications'
 
@@ -111,6 +110,9 @@ function App() {
 
   const [showAddModal, setShowAddModal] = useState(false)
 
+  const [selectedApplication, setSelectedApplication] =
+    useState<JobApplication | null>(null)
+
   const [editingApplication, setEditingApplication] =
     useState<JobApplication | null>(null)
 
@@ -166,11 +168,22 @@ function App() {
     setApplications((previous) =>
       previous.filter((application) => application.id !== id),
     )
+
+    if (selectedApplication?.id === id) {
+      setSelectedApplication(null)
+    }
   }
 
   // Open edit modal
   const handleEditApplication = (application: JobApplication) => {
+    setSelectedApplication(null)
     setEditingApplication(application)
+  }
+
+  // Open application details
+  const handleViewApplication = (application: JobApplication) => {
+    setSelectedApplication(application)
+    setActivePage('Applications')
   }
 
   // Close all modals
@@ -363,6 +376,7 @@ function App() {
                   key={item.name}
                   onClick={() => {
                     setActivePage(item.name)
+                    setSelectedApplication(null)
                     setSidebarOpen(false)
                   }}
                   className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium transition ${
@@ -443,7 +457,9 @@ function App() {
               </p>
 
               <h2 className="text-lg font-bold text-slate-900">
-                {activePage}
+                {activePage === 'Applications' && selectedApplication
+                  ? 'Application Details'
+                  : activePage}
               </h2>
             </div>
           </div>
@@ -480,14 +496,29 @@ function App() {
           </div>
         </header>
 
-        {/* Applications Management Page */}
+        {/* Applications Management and Details */}
         {activePage === 'Applications' && (
-          <ApplicationsPage
-            applications={applications}
-            onAdd={() => setShowAddModal(true)}
-            onEdit={handleEditApplication}
-            onDelete={handleDeleteApplication}
-          />
+          <div className="mx-auto max-w-7xl p-4 sm:p-8">
+            {selectedApplication ? (
+              <ApplicationDetails
+                application={
+                  applications.find(
+                    (app) => app.id === selectedApplication.id,
+                  ) ?? selectedApplication
+                }
+                onBack={() => setSelectedApplication(null)}
+                onEdit={handleEditApplication}
+              />
+            ) : (
+              <ApplicationsPage
+                applications={applications}
+                onAdd={() => setShowAddModal(true)}
+                onEdit={handleEditApplication}
+                onDelete={handleDeleteApplication}
+                onView={handleViewApplication}
+              />
+            )}
+          </div>
         )}
 
         {/* Dashboard */}
@@ -576,7 +607,10 @@ function App() {
                   </div>
 
                   <button
-                    onClick={() => setActivePage('Applications')}
+                    onClick={() => {
+                      setActivePage('Applications')
+                      setSelectedApplication(null)
+                    }}
                     className="flex items-center gap-1 text-sm font-semibold text-blue-600 hover:text-blue-700"
                   >
                     View all <ExternalLink size={15} />

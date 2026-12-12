@@ -16,6 +16,7 @@ import {
   X,
   MapPin,
   ExternalLink,
+  Clock,
 } from 'lucide-react'
 
 import AddApplicationModal, {
@@ -24,8 +25,13 @@ import AddApplicationModal, {
 
 import ApplicationsPage from './components/ApplicationsPage'
 import ApplicationDetails from './components/ApplicationDetails'
+import AddInterviewModal from './components/AddInterviewModal'
+import InterviewsPage from './components/InterviewsPage'
+
+import type { Interview } from './types/interview'
 
 const STORAGE_KEY = 'jobtrack-applications'
+const INTERVIEW_STORAGE_KEY = 'jobtrack-interviews'
 
 const sampleApplications: JobApplication[] = [
   {
@@ -108,6 +114,7 @@ function App() {
   const [search, setSearch] = useState('')
   const [sidebarOpen, setSidebarOpen] = useState(false)
 
+  // Application modal state
   const [showAddModal, setShowAddModal] = useState(false)
 
   const [selectedApplication, setSelectedApplication] =
@@ -115,6 +122,9 @@ function App() {
 
   const [editingApplication, setEditingApplication] =
     useState<JobApplication | null>(null)
+
+  // Interview modal state
+  const [showInterviewModal, setShowInterviewModal] = useState(false)
 
   // Load applications from localStorage
   const [applications, setApplications] = useState<JobApplication[]>(() => {
@@ -135,6 +145,27 @@ function App() {
     return sampleApplications
   })
 
+  // Load interviews from localStorage
+  const [interviews, setInterviews] = useState<Interview[]>(() => {
+    try {
+      const savedInterviews = localStorage.getItem(
+        INTERVIEW_STORAGE_KEY,
+      )
+
+      if (savedInterviews !== null) {
+        const parsed = JSON.parse(savedInterviews)
+
+        if (Array.isArray(parsed)) {
+          return parsed
+        }
+      }
+    } catch (error) {
+      console.error('Failed to load interviews:', error)
+    }
+
+    return []
+  })
+
   // Save applications to localStorage
   useEffect(() => {
     try {
@@ -144,6 +175,18 @@ function App() {
     }
   }, [applications])
 
+  // Save interviews to localStorage
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        INTERVIEW_STORAGE_KEY,
+        JSON.stringify(interviews),
+      )
+    } catch (error) {
+      console.error('Failed to save interviews:', error)
+    }
+  }, [interviews])
+
   // Add application
   const handleAddApplication = (application: JobApplication) => {
     setApplications((previous) => [application, ...previous])
@@ -151,7 +194,9 @@ function App() {
   }
 
   // Update application
-  const handleUpdateApplication = (updatedApplication: JobApplication) => {
+  const handleUpdateApplication = (
+    updatedApplication: JobApplication,
+  ) => {
     setApplications((previous) =>
       previous.map((application) =>
         application.id === updatedApplication.id
@@ -174,7 +219,7 @@ function App() {
     }
   }
 
-  // Open edit modal
+  // Open edit application modal
   const handleEditApplication = (application: JobApplication) => {
     setSelectedApplication(null)
     setEditingApplication(application)
@@ -186,7 +231,20 @@ function App() {
     setActivePage('Applications')
   }
 
-  // Close all modals
+  // Add interview
+  const handleAddInterview = (interview: Interview) => {
+    setInterviews((previous) => [interview, ...previous])
+    setShowInterviewModal(false)
+  }
+
+  // Delete interview
+  const handleDeleteInterview = (id: string) => {
+    setInterviews((previous) =>
+      previous.filter((interview) => interview.id !== id),
+    )
+  }
+
+  // Close application modals
   const handleCloseModal = () => {
     setShowAddModal(false)
     setEditingApplication(null)
@@ -226,7 +284,7 @@ function App() {
     {
       title: 'Interviews',
       value: interviewCount,
-      description: 'Interviews secured',
+      description: 'Applications at interview stage',
       icon: Users,
       color: 'bg-purple-50 text-purple-600',
     },
@@ -252,6 +310,23 @@ function App() {
       .toLowerCase()
       .includes(search.toLowerCase()),
   )
+
+  // Upcoming scheduled interviews
+  const upcomingInterviews = interviews
+    .filter((interview) => interview.status === 'Scheduled')
+    .filter((interview) => {
+      const application = applications.find(
+        (app) => app.id === interview.applicationId,
+      )
+
+      return Boolean(application)
+    })
+    .sort((a, b) => {
+      return `${a.date}T${a.time}`.localeCompare(
+        `${b.date}T${b.time}`,
+      )
+    })
+    .slice(0, 5)
 
   // Date formatting
   const formatDate = (date: string) => {
@@ -320,6 +395,15 @@ function App() {
         />
       )}
 
+      {/* Add Interview Modal */}
+      {showInterviewModal && (
+        <AddInterviewModal
+          applications={applications}
+          onClose={() => setShowInterviewModal(false)}
+          onSubmit={handleAddInterview}
+        />
+      )}
+
       {/* Mobile Overlay */}
       {sidebarOpen && (
         <div
@@ -346,6 +430,7 @@ function App() {
               <h1 className="text-lg font-bold tracking-tight text-slate-900">
                 JobTrack
               </h1>
+
               <p className="text-xs text-slate-400">
                 Career management
               </p>
@@ -428,6 +513,7 @@ function App() {
               <p className="truncate text-sm font-semibold text-slate-900">
                 Binod Regmi
               </p>
+
               <p className="text-xs text-slate-400">Free Plan</p>
             </div>
 
@@ -487,6 +573,7 @@ function App() {
               aria-label="Notifications"
             >
               <Bell size={19} />
+
               <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-red-500 ring-2 ring-white" />
             </button>
 
@@ -518,6 +605,18 @@ function App() {
                 onView={handleViewApplication}
               />
             )}
+          </div>
+        )}
+
+        {/* Interview Management */}
+        {activePage === 'Interviews' && (
+          <div className="mx-auto max-w-7xl p-4 sm:p-8">
+            <InterviewsPage
+              interviews={interviews}
+              applications={applications}
+              onAdd={() => setShowInterviewModal(true)}
+              onDelete={handleDeleteInterview}
+            />
           </div>
         )}
 
@@ -696,58 +795,106 @@ function App() {
 
               {/* Upcoming Interviews */}
               <section className="rounded-2xl border border-slate-200 bg-white shadow-sm">
-                <div className="border-b border-slate-100 p-5">
-                  <h2 className="font-bold text-slate-900">
-                    Interviews
-                  </h2>
+                <div className="flex items-center justify-between border-b border-slate-100 p-5">
+                  <div>
+                    <h2 className="font-bold text-slate-900">
+                      Upcoming Interviews
+                    </h2>
 
-                  <p className="mt-1 text-xs text-slate-400">
-                    Applications currently at interview stage
-                  </p>
+                    <p className="mt-1 text-xs text-slate-400">
+                      Your scheduled interviews
+                    </p>
+                  </div>
+
+                  <button
+                    onClick={() => setActivePage('Interviews')}
+                    className="text-sm font-semibold text-blue-600 hover:text-blue-700"
+                  >
+                    View all
+                  </button>
                 </div>
 
-                <div className="space-y-5 p-5">
-                  {applications
-                    .filter((app) => app.status === 'Interview')
-                    .map((interview) => (
+                <div className="space-y-4 p-5">
+                  {upcomingInterviews.map((interview) => {
+                    const application = applications.find(
+                      (app) => app.id === interview.applicationId,
+                    )
+
+                    if (!application) return null
+
+                    return (
                       <div
                         key={interview.id}
                         className="rounded-xl border border-slate-100 p-4"
                       >
                         <div className="flex items-start gap-3">
                           <div
-                            className={`flex h-10 w-10 items-center justify-center rounded-xl font-bold ${getCompanyColor(interview.company)}`}
+                            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl font-bold ${getCompanyColor(application.company)}`}
                           >
-                            {interview.company.charAt(0).toUpperCase()}
+                            {application.company.charAt(0).toUpperCase()}
                           </div>
 
                           <div className="min-w-0 flex-1">
                             <h3 className="text-sm font-bold text-slate-900">
-                              {interview.company}
+                              {application.company}
                             </h3>
 
                             <p className="mt-1 text-xs text-slate-500">
-                              {interview.role}
+                              {application.role}
                             </p>
                           </div>
                         </div>
 
                         <div className="mt-4 flex items-center gap-2 text-xs text-slate-500">
                           <CalendarDays size={14} />
-                          Applied: {formatDate(interview.date)}
+                          {formatDate(interview.date)}
+                        </div>
+
+                        <div className="mt-2 flex items-center gap-2 text-xs text-slate-500">
+                          <Clock size={14} />
+                          {interview.time}
                         </div>
 
                         <div className="mt-3 rounded-lg bg-purple-50 px-3 py-2 text-xs font-medium text-purple-700">
-                          Interview stage
+                          {interview.type} Interview
                         </div>
                       </div>
-                    ))}
+                    )
+                  })}
 
-                  {interviewCount === 0 && (
-                    <p className="py-6 text-center text-sm text-slate-400">
-                      No interviews yet.
-                    </p>
+                  {upcomingInterviews.length === 0 && (
+                    <div className="py-6 text-center">
+                      <CalendarDays
+                        size={30}
+                        className="mx-auto text-slate-300"
+                      />
+
+                      <p className="mt-3 text-sm text-slate-500">
+                        No upcoming interviews.
+                      </p>
+
+                      <button
+                        onClick={() => setActivePage('Interviews')}
+                        className="mt-3 text-sm font-semibold text-blue-600 hover:text-blue-700"
+                      >
+                        Manage interviews
+                      </button>
+                    </div>
                   )}
+                </div>
+
+                <div className="border-t border-slate-100 p-4">
+                  <button
+                    onClick={() => {
+                      setActivePage('Interviews')
+                      setShowInterviewModal(true)
+                    }}
+                    disabled={applications.length === 0}
+                    className="flex w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <Plus size={16} />
+                    Schedule Interview
+                  </button>
                 </div>
               </section>
             </div>
@@ -808,7 +955,7 @@ function App() {
         )}
 
         {/* Placeholder for remaining pages */}
-        {!['Dashboard', 'Applications'].includes(activePage) && (
+        {!['Dashboard', 'Applications', 'Interviews'].includes(activePage) && (
           <div className="flex min-h-[70vh] items-center justify-center p-6">
             <div className="max-w-md text-center">
               <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-2xl bg-blue-50 text-blue-600">
